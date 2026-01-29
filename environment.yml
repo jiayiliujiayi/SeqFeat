@@ -1,0 +1,19 @@
+name: seqfeat-dev
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - typer
+  - pandas
+  - numpy
+  - requests
+  - pytest
+  - rich
+  - pyfaidx
+  - pysam
+  - samtools
+  - bedtools
+  - pytest
+  - ruff
+  - jq

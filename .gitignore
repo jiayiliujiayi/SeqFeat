@@ -1,0 +1,17 @@
+# SeqFeat ignores
+out/
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store
+
+# Assets are large; keep directory but avoid committing large FASTAs
+assets/genome/*.fa
+assets/genome/*.fa.gz
+assets/genome/*.fai
+assets/genome/*.sizes
