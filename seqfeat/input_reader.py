@@ -19,6 +19,10 @@ class Record:
     seq: str
 
 
+# Backward-compatible alias (older modules may import FastaRecord)
+FastaRecord = Record
+
+
 def detect_format(path: Union[str, Path]) -> Format:
     """
     Detect input format from filename extension (with a light content sniff for .vcf).
@@ -57,11 +61,9 @@ def detect_format(path: Union[str, Path]) -> Format:
         except OSError:
             pass
 
-        # Default: treat as vcf_tsv if user insists, but log a warning.
         log.warning("File has .vcf extension but does not look like 5-col TSV; treating as vcf_tsv may fail.")
         return "vcf_tsv"
 
-    # Default fallback: assume fasta (most common in early dev)
     log.warning("Unknown extension '%s'; defaulting to fasta detection.", suf)
     return "fasta"
 
@@ -106,7 +108,7 @@ def read_bed(path: Union[str, Path]) -> pd.DataFrame:
     """
     p = Path(path)
 
-    # Read first non-empty line to infer columns
+    # Read first non-empty, non-comment line to infer columns
     ncols = None
     with p.open("r") as f:
         for raw in f:
@@ -121,10 +123,26 @@ def read_bed(path: Union[str, Path]) -> pd.DataFrame:
 
     if ncols >= 4:
         names = ["chr", "start", "end", "name"]
-        df = pd.read_csv(p, sep="\t", header=None, comment="#", usecols=[0, 1, 2, 3], names=names, dtype={0: str, 1: int, 2: int, 3: str})
+        df = pd.read_csv(
+            p,
+            sep="\t",
+            header=None,
+            comment="#",
+            usecols=[0, 1, 2, 3],
+            names=names,
+            dtype={0: str, 1: int, 2: int, 3: str},
+        )
     else:
         names = ["chr", "start", "end"]
-        df = pd.read_csv(p, sep="\t", header=None, comment="#", usecols=[0, 1, 2], names=names, dtype={0: str, 1: int, 2: int})
+        df = pd.read_csv(
+            p,
+            sep="\t",
+            header=None,
+            comment="#",
+            usecols=[0, 1, 2],
+            names=names,
+            dtype={0: str, 1: int, 2: int},
+        )
 
     return df
 
@@ -141,61 +159,57 @@ def read_vcf_tsv(path: Union[str, Path]) -> pd.DataFrame:
     - accepts NF >= 5; ignores extra columns
     - ignores lines starting with '#'
 
+    Implementation note:
+    - We parse line-by-line instead of pandas.read_csv to robustly handle ragged rows
+      (NF varies across lines), which can otherwise raise ParserError.
+
     Returns a DataFrame with columns: chr, pos, name, ref, alt
     """
     p = Path(path)
 
-    # Use python engine to tolerate ragged rows and extra columns.
-    df = pd.read_csv(
-        p,
-        sep="\t",
-        header=None,
-        comment="#",
-        dtype=str,
-        engine="python",
-        keep_default_na=False,
-    )
+    rows: List[List[str]] = []
+    bad_lines: List[tuple[int, int, str]] = []  # (lineno, nf, line)
 
-    if df.shape[0] == 0:
-        raise ValueError(f"Empty VCF TSV: {p}")
+    with p.open("r") as f:
+        for lineno, raw in enumerate(f, start=1):
+            line = raw.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            nf = len(fields)
+            if nf < 5:
+                bad_lines.append((lineno, nf, line))
+                continue
+            if nf > 5:
+                fields = fields[:5]
+            rows.append(fields)
 
-    if df.shape[1] < 5:
+    if bad_lines:
+        preview = "\n".join([f"  line {ln} (NF={nf}): {txt}" for ln, nf, txt in bad_lines[:5]])
         raise ValueError(
             f"VCF TSV must have >= 5 tab-separated columns (chr,pos,name,ref,alt). "
-            f"Found {df.shape[1]} columns in {p}."
+            f"Found {len(bad_lines)} malformed line(s) in {p}. Examples:\n{preview}"
         )
 
-    if df.shape[1] > 5:
-        log.warning(
-            "VCF TSV has %d columns; ignoring extra columns beyond the first 5: %s",
-            df.shape[1],
-            p,
-        )
-        df = df.iloc[:, :5]
+    if not rows:
+        raise ValueError(f"Empty VCF TSV (after removing comments/blank lines): {p}")
 
-    df.columns = ["chr", "pos", "name", "ref", "alt"]
+    df = pd.DataFrame(rows, columns=["chr", "pos", "name", "ref", "alt"])
 
-    # Normalize basic types/strings
     df["chr"] = df["chr"].astype(str).str.strip()
     df["name"] = df["name"].astype(str).str.strip()
     df["ref"] = df["ref"].astype(str).str.strip().str.upper()
     df["alt"] = df["alt"].astype(str).str.strip().str.upper()
 
-    # pos -> numeric
     df["pos"] = pd.to_numeric(df["pos"], errors="coerce")
     bad_pos = df["pos"].isna()
     if bad_pos.any():
-        # 1-based line number estimate: +1 because pandas is 0-based, +1 to match file line-ish
         bad_idx = bad_pos[bad_pos].index.tolist()[:10]
-        raise ValueError(
-            f"VCF TSV has non-numeric pos values at rows (0-based indices): {bad_idx}. File: {p}"
-        )
+        raise ValueError(f"VCF TSV has non-numeric pos values at rows (0-based indices): {bad_idx}. File: {p}")
     df["pos"] = df["pos"].astype(int)
 
-    # Handle missing/empty names: keep '.' for downstream mapping or sanitize will assign seq ids
     df.loc[df["name"].eq("") | df["name"].isna(), "name"] = "."
 
-    # Minimal validation for alleles
     bad_ref = df["ref"].eq("") | df["ref"].isna()
     bad_alt = df["alt"].eq("") | df["alt"].isna()
     if bad_ref.any() or bad_alt.any():
