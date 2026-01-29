@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol, Optional, Dict, Any
 
 import pandas as pd
-from ..types import Config
+from ..model_types import Config
 
 @dataclass
 class FeatureContext:

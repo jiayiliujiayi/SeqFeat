@@ -2,7 +2,7 @@ import typer
 from pathlib import Path
 from typing import List, Optional
 
-from .types import Config
+from .model_types import Config
 from .pipeline import run_pipeline
 from .logging_utils import init_logging
 

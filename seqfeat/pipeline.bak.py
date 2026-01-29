@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional
 import numpy as np
 import pandas as pd
 
-from .types import Config
+from .model_types import Config
 from .input_reader import detect_format, read_fasta, read_bed, read_vcf_tsv
 from .sanitize import sanitize_fasta, sanitize_bed, sanitize_vcf_tsv, write_id_map
 from .assets import ensure_genome_fasta

@@ -15,7 +15,7 @@ from .features.registry import resolve_features
 from .input_reader import detect_format, read_bed, read_fasta, read_vcf_tsv
 from .normalize import bed_to_fasta, vcf_to_ref_alt_fastas
 from .sanitize import sanitize_bed, sanitize_fasta, sanitize_vcf_tsv, write_id_map
-from .types import Config
+from .model_types import Config
 
 log = logging.getLogger("seqfeat.pipeline")
 
