@@ -83,3 +83,42 @@ This is a development log for SeqFeat (`seqfeat`), a Typer-based sequence featur
 4. Implement dummy generation (`--dummy`) end-to-end.
 5. Add additional features (DNAshape, kmer, DeepSEA/Sei, bigwig summaries).
 6. Harden asset registry and documentation.
+
+---
+
+## 2026-02-05 — Milestone: Non-dryrun execution, chunking, and first real features (FIMO + polyrun)
+
+### Non-dryrun execution
+- Implemented non-dryrun compute path:
+  - resolves features
+  - executes features in chunked mode (default chunk size: 1000)
+  - merges per-chunk feature tables by `seq_id`
+  - writes combined feature matrix: `{outdir}/{prefix}.features.tsv`
+  - writes feature category table: `{outdir}/{prefix}.features_categories.tsv`
+- Always writes run plan JSON in both dryrun and non-dryrun.
+
+### Chunking + execution
+- Added chunk execution controls:
+  - `--chunk-size` (default 1000)
+  - `--executor serial|local|slurm` (local is multiprocessing-based; slurm optional)
+  - `--jobs` for local executor worker count
+  - `--resume` to skip completed chunk outputs
+
+### FIMO feature (real compute)
+- Implemented real `fimo` execution using MEME Suite binary available in the Conda env.
+- Added motif DB support via `--motif-db`:
+  - supports `CIS_BP`, `ENCODE`, or a direct `.meme` file path
+  - supports multiple DBs via comma-separated value or repeated flags
+- Outputs:
+  - `{prefix}.fimo_summary.tsv` (sequence-level summarized metrics)
+  - `{prefix}.fimo.tsv` (raw hits concatenated across chunks)
+
+### polyrun feature
+- Implemented max homopolymer run lengths (A/T/C/G) per sequence.
+- Output:
+  - `{prefix}.polyrun.tsv` (sequence-level)
+
+### Assets: motif DB auto-download
+- Added motif DB caching under `{asset_dir}/motifs/`:
+  - CIS-BP is extracted from the MEME motif bundle tarball
+  - ENCODE Factorbook motif catalog is downloaded (gz) and gunzipped

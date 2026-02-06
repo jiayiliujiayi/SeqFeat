@@ -17,3 +17,7 @@ dependencies:
   - pytest
   - ruff
   - jq
+  - bioconda::meme
+  - bioconda::kipoi
+  - bioconda::bioconductor-motifbreakr
+  - conda-forge::biopython

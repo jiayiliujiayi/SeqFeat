@@ -1,6 +1,6 @@
 # SeqFeat Roadmap
 
-_Last updated: 2026-01-28_
+_Last updated: 2026-02-05_
 
 SeqFeat (`seqfeat`) is a Typer-based CLI for sequence featurization on HPC (Conda-first; Singularity-friendly). The project is currently focused on **robust input ingestion, sanitization, normalization, and reproducible planning (`--dryrun`)** before implementing heavy feature computation.
 
@@ -37,7 +37,6 @@ SeqFeat (`seqfeat`) is a Typer-based CLI for sequence featurization on HPC (Cond
   - minimal pytest suite; currently passing
 
 ### Not implemented yet
-- Non-dryrun feature computation (joining per-feature tables into a final feature matrix)
 - Paired mode for FASTA/BED (VCF TSV “paired” is represented by ref/alt outputs, not `--input2`)
 - Dummy generation (`--dummy`) end-to-end
 
@@ -45,7 +44,7 @@ SeqFeat (`seqfeat`) is a Typer-based CLI for sequence featurization on HPC (Cond
 
 ## Milestones
 
-### P0 — Enable non-dryrun execution + first real feature (FIMO)
+### P0 — (Completed) Enable non-dryrun execution + first real features (FIMO + polyrun)
 
 **P0.1 Non-dryrun execution skeleton**
 - Implement compute branch in `pipeline.py`:

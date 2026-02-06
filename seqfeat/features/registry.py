@@ -1,9 +1,11 @@
 from __future__ import annotations
 from typing import Dict, List
 from .fimo import FimoFeature
+from .polyrun import PolyRunFeature
 
 FEATURE_REGISTRY: Dict[str, object] = {
     "fimo": FimoFeature(),
+    "polyrun": PolyRunFeature(),
 }
 
 def resolve_features(requested: List[str]) -> List[object]:

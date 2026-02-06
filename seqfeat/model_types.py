@@ -7,6 +7,7 @@ from typing import List, Optional, Literal
 
 Mode = Literal["single", "paired"]
 Genome = Literal["hg19", "hg38"]
+Executor = Literal["serial", "local", "slurm"]
 
 
 @dataclass(frozen=True)
@@ -56,7 +57,16 @@ class Config:
     log_level: str
     log_file: Path
 
-    # flanking
+    # VCF TSV normalization
     flank: int
     indel_policy: str
 
+    # Chunking / execution
+    chunk_size: int = 1000
+    executor: Executor = "serial"
+    jobs: int = 1
+    resume: bool = True
+
+    # Motifs (for FIMO)
+    motif_db: List[str] | None = None
+    motif_species: str = "Homo_sapiens"

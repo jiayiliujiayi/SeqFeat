@@ -8,23 +8,25 @@ from .logging_utils import init_logging
 
 app = typer.Typer(add_completion=False, help="seqfeat: sequence featurizer (Typer CLI)")
 
-def _parse_features(tokens: List[str]) -> List[str]:
+
+def _parse_csv_tokens(tokens: List[str]) -> List[str]:
     out: List[str] = []
     for tok in tokens:
-        out.extend([p.strip() for p in tok.split(",") if p.strip()])
+        out.extend([p.strip() for p in str(tok).split(",") if p.strip()])
     seen, uniq = set(), []
-    for f in out:
-        if f not in seen:
-            seen.add(f)
-            uniq.append(f)
+    for x in out:
+        if x not in seen:
+            seen.add(x)
+            uniq.append(x)
     return uniq
+
 
 @app.callback(invoke_without_command=True)
 def main(ctx: typer.Context):
-    # If user just runs `seqfeat`, show help
     if ctx.invoked_subcommand is None:
         typer.echo(ctx.get_help())
         raise typer.Exit(0)
+
 
 @app.command("run")
 def run_cmd(
@@ -32,32 +34,38 @@ def run_cmd(
     genome: Optional[str] = typer.Option(None),
     input1: Optional[Path] = typer.Option(None),
     input2: Optional[Path] = typer.Option(None),
-    features: List[str] = typer.Option(..., "--features"),
+    features: List[str] = typer.Option(..., "--features", help="Comma-separated or repeated, e.g. --features fimo,polyrun"),
+    motif_db: List[str] = typer.Option([], "--motif-db", help="Motif DB(s): CIS_BP, ENCODE. Comma-separated or repeated."),
+    motif_species: str = typer.Option("Homo_sapiens", "--motif-species", help="Species key inside motif bundle (default Homo_sapiens)"),
     outdir: Path = typer.Option(Path("./out")),
     prefix: Optional[str] = typer.Option(None),
-    dryrun: bool = typer.Option(False),
-    dummy: bool = typer.Option(False),
+    dryrun: bool = typer.Option(False, "--dryrun/--no-dryrun"),
+    dummy: bool = typer.Option(False, "--dummy/--no-dummy"),
     dummy_format: str = typer.Option("fasta"),
     dummy_n: int = typer.Option(10),
     dummy_len: int = typer.Option(200),
     dummy_seed: int = typer.Option(1),
     dummy_outdir: Optional[Path] = typer.Option(None),
-    dummy_paired: bool = typer.Option(False),
+    dummy_paired: bool = typer.Option(False, "--dummy-paired/--no-dummy-paired"),
     keep_dummy: bool = typer.Option(True, "--keep-dummy/--no-keep-dummy"),
     sanitize: bool = typer.Option(True, "--sanitize/--no-sanitize"),
     threads: int = typer.Option(1),
     batch_size: int = typer.Option(256),
     strict: bool = typer.Option(True, "--strict/--no-strict"),
     asset_dir: Path = typer.Option(Path("./assets")),
-    no_auto_download: bool = typer.Option(False),
+    no_auto_download: bool = typer.Option(False, "--no-auto-download/--no-no-auto-download"),
     seed: int = typer.Option(1),
     log_level: str = typer.Option("INFO"),
     log_file: Path = typer.Option(Path(".out/log")),
     flank: int = typer.Option(150, help="Flank length for VCF TSV window extraction"),
     indel_policy: str = typer.Option("skip", help="Indel policy for VCF TSV: skip|pad|allow"),
-
+    chunk_size: int = typer.Option(1000, "--chunk-size"),
+    executor: str = typer.Option("serial", "--executor", help="serial|local|slurm"),
+    jobs: int = typer.Option(1, "--jobs", help="Local parallel workers (executor=local)"),
+    resume: bool = typer.Option(True, "--resume/--no-resume"),
 ):
-    feats = _parse_features(features)
+    feats = _parse_csv_tokens(features)
+    motif_dbs = _parse_csv_tokens(motif_db) if motif_db else []
 
     if prefix is None:
         prefix_ = "dummy" if dummy else (input1.stem if input1 else "run")
@@ -99,6 +107,12 @@ def run_cmd(
         log_file=log_file,
         flank=flank,
         indel_policy=indel_policy,
+        chunk_size=chunk_size,
+        executor=executor,
+        jobs=jobs,
+        resume=resume,
+        motif_db=motif_dbs if motif_dbs else None,
+        motif_species=motif_species,
     )
 
     raise typer.Exit(run_pipeline(cfg))

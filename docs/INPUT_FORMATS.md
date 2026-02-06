@@ -6,9 +6,9 @@ This document defines the supported input formats and the normalization rules ap
 
 ## Supported formats
 
-- FASTA
-- BED (3-column or 4-column with name)
-- VCF TSV (5-column TSV): chr, pos, name, ref, alt
+- FASTA (`.fa/.fasta/.fna`)
+- BED (`.bed`; 3-column or 4-column with name)
+- VCF TSV (VCF-like 5-column TSV): `chr, pos, name, ref, alt` (extra columns ignored)
 
 Format detection is currently extension-based.
 
@@ -29,9 +29,6 @@ If `--sanitize` (default TRUE):
 
 ### Gatekeeper checks
 - Single mode: if sequences have mixed lengths, DNAshapeR is marked ineligible (warn + skip later)
-- Paired mode:
-  - `input1` and `input2` must have same number of records (else error)
-  - per-row sequence lengths should match; otherwise DNAshapeR ineligible
 
 ---
 
@@ -49,12 +46,11 @@ If `--sanitize`:
 - ID map TSV is exported and the mapping path is logged.
 
 ### Normalization (requires reference genome)
-BED is converted to FASTA using bedtools `getfasta`.
+BED is converted to FASTA using the reference genome FASTA (and a fixed-length resize policy).
 
 Rules:
 - Intervals are resized to a fixed target length before extraction:
-  - Single mode: target_len = max interval length within the file
-  - Paired mode: target_len = max(max_len(input1), max_len(input2)) shared across both inputs
+  - Single mode: `target_len = max interval length within the file`
 
 ---
 
@@ -69,15 +65,7 @@ A **tab-delimited** file with **at least 5 columns**, interpreted as:
 4. `ref`
 5. `alt`
 
-Extra trailing columns may be ignored depending on reader strictness.
-
-### Example
-```tsv
-chr1	100000	weird:0*<a>	A	G
-chr1	100010	rsTest1	C	T
-chr2	200000	.	G	A
-chr3	300000	indel:del1	AT	A
-```
+**Extra trailing columns are ignored**. Lines starting with `#` are ignored.
 
 ### Sanitization
 If `--sanitize`:
@@ -94,12 +82,7 @@ Window definition:
 - `--flank` bases on each side (default: 150)
 - window length is `2*flank + 1`
 
-Variant application:
-- SNVs: substitute center base
-- Indels: governed by `--indel_policy` (e.g., skip / pad / allow)
-  - If skipping indels, the tool should preserve row alignment (implementation-defined; tracked in stats)
-
-### Mode rules
+Mode rules:
 - VCF TSV is **single input only**:
   - `--input2` is invalid
   - `--mode paired` is ignored (pairing is internally ref vs alt)
@@ -112,18 +95,37 @@ BED and VCF TSV require a genome FASTA for sequence extraction:
 - Provide `--genome hg19|hg38`
 - Provide `--asset-dir` (default: `assets/`)
 
-If the FASTA is missing, the tool can auto-download once unless disabled.
+If the FASTA is missing, the tool can auto-download once unless disabled (`--no-auto-download`).
+
+---
+
+## Motif DB requirements (FIMO)
+
+If you run feature `fimo`, you must provide `--motif-db`.
+
+Accepted `--motif-db` values:
+- `CIS_BP` (download MEME motif bundle → extract `CIS-BP_* / Homo_sapiens.meme`)
+- `ENCODE` (download Factorbook motif catalog)
+- a direct path to a local `.meme` file
+
+Multiple DBs are supported (comma-separated or repeated flags):
+```bash
+--motif-db CIS_BP,ENCODE
+# or
+--motif-db CIS_BP --motif-db ENCODE
+```
+
+Motif assets are cached under `{asset_dir}/motifs/` unless `--no-auto-download` is set.
 
 ---
 
 ## Common pitfalls
 
 - VCF TSV parsing errors often come from:
-  - extra tabs (creating >5 columns unexpectedly)
   - spaces instead of tabs
-  - missing fields
+  - missing fields (`NF<5`)
 
 Recommended validation:
 ```bash
-awk -F'\t' 'NF<5 || NF>5 {print NR, NF, $0}' vars.tsv
+awk -F'\t' 'NF<5 {{print NR, NF, $0}}' vars.tsv
 ```
