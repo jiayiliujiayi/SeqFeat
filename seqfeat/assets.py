@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import stat
+import zipfile
 import gzip
 import logging
 import shutil
@@ -25,6 +28,9 @@ ASSET_SOURCES = {
         "meme_bundle_tgz": "https://meme-suite.org/meme/meme-software/Databases/motifs/motif_databases.12.27.tgz",
         # Factorbook MEME ChIP-seq motif catalog (MEME format, gzipped).
         "encode_factorbook_meme_gz": "https://downloads.wenglab.org/factorbook_chip_seq_meme_motif_catalog.meme.gz",
+    },
+    "deepbind": {
+        "zip": "https://zenodo.org/records/18573851/files/jiayiliujiayi/deepbind-1.0.zip?download=1",
     },
 }
 
@@ -204,3 +210,253 @@ def ensure_motif_db_multi(
                 )
             )
     return out
+
+def _unzip(in_zip: Path, out_dir: Path) -> None:
+    log.info("Unzip: %s -> %s", in_zip, out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(in_zip, "r") as z:
+        z.extractall(out_dir)
+
+
+def _is_executable(p: Path) -> bool:
+    return p.exists() and os.access(str(p), os.X_OK)
+
+
+def _chmod_x(p: Path) -> None:
+    try:
+        p.chmod(p.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    except Exception:
+        pass
+
+def _find_deepbind_bundle_root(parent: Path) -> Path:
+    """
+    Find the directory containing:
+      - deepbind (executable)
+      - db/db.tsv
+    It may be parent itself or a nested extracted folder.
+    """
+    candidates = [parent] + [p for p in parent.iterdir() if p.is_dir()]
+    for d in candidates:
+        exe = d / "deepbind"
+        db_tsv = d / "db" / "db.tsv"
+        if exe.exists() and db_tsv.exists():
+            return d
+
+    # broader search (handles deeper nesting)
+    for exe in parent.rglob("deepbind"):
+        d = exe.parent
+        db_tsv = d / "db" / "db.tsv"
+        if db_tsv.exists():
+            return d
+
+    raise RuntimeError(
+        f"DeepBind install failed: could not locate bundle root under {parent} "
+        f"(expected deepbind + db/db.tsv)."
+    )
+
+
+def ensure_deepbind_bundle(
+    asset_dir: Path,
+    *,
+    auto_download: bool = True,
+    zenodo_record: str = "18573851",
+) -> Path:
+    """
+    Ensure DeepBind is installed under:
+      {asset_dir}/deepbind/zenodo_{zenodo_record}/
+
+    The Zenodo zip currently extracts into a nested folder like:
+      jiayiliujiayi-deepbind-714d552/
+        deepbind
+        db/db.tsv
+        ...
+
+    This function returns the *actual bundle root* (which may be nested).
+    """
+    asset_dir = Path(asset_dir)
+    parent = asset_dir / "deepbind" / f"zenodo_{zenodo_record}"
+    marker = parent / ".EXTRACTED_OK"
+    parent.mkdir(parents=True, exist_ok=True)
+
+    # If already extracted, locate real root
+    if marker.exists():
+        root = _find_deepbind_bundle_root(parent)
+        exe = root / "deepbind"
+        if not _is_executable(exe):
+            _chmod_x(exe)
+        return root
+
+    # Try to locate (manual install case)
+    try:
+        root = _find_deepbind_bundle_root(parent)
+        exe = root / "deepbind"
+        if not _is_executable(exe):
+            _chmod_x(exe)
+        marker.write_text("ok\n")
+        return root
+    except Exception:
+        pass
+
+    if not auto_download:
+        raise RuntimeError(
+            f"Missing DeepBind assets under {parent}. Enable auto-download or install the DeepBind bundle there."
+        )
+
+    zip_url = ASSET_SOURCES["deepbind"]["zip"]
+    zip_path = parent / "deepbind-1.0.zip"
+    if not zip_path.exists():
+        _download(zip_url, zip_path)
+
+    _unzip(zip_path, parent)
+
+    # Now locate real bundle root inside extracted contents
+    root = _find_deepbind_bundle_root(parent)
+    exe = root / "deepbind"
+    if not _is_executable(exe):
+        _chmod_x(exe)
+
+    # sanity
+    if not exe.exists():
+        raise RuntimeError(f"DeepBind install failed: missing executable at {exe}")
+    if not (root / "db" / "db.tsv").exists():
+        raise RuntimeError(f"DeepBind install failed: missing db.tsv under {root}/db/")
+
+    marker.write_text("ok\n")
+    return root
+
+
+
+def _species_code_to_name(code: str) -> str:
+    code = (code or "").strip().lower()
+    if code in {"hs", "hsa", "human"}:
+        return "Homo sapiens"
+    # allow passing full Species string directly
+    return code
+
+
+def ensure_deepbind_ids(
+    asset_dir: Path,
+    *,
+    auto_download: bool = True,
+    zenodo_record: str = "18573851",
+    species: str = "hs",
+    tech: str = "ChIP-seq,SELEX",
+) -> Path:
+    """
+    Create (and cache) a DeepBind IDS file by filtering deepbind db/db.tsv AND requiring
+    that db/params/<ID>.txt exists.
+
+    IMPORTANT: validates an existing cached ids file; if any ID lacks a param file,
+    it will regenerate (prevents stale/broken caches like D00290.001).
+    """
+    root = ensure_deepbind_bundle(asset_dir, auto_download=auto_download, zenodo_record=zenodo_record)
+    root = Path(root)
+
+    db_tsv = root / "db" / "db.tsv"
+    params_dir = root / "db" / "params"
+
+    if not db_tsv.exists():
+        raise RuntimeError(f"DeepBind db.tsv not found: {db_tsv}")
+    if not params_dir.exists():
+        raise RuntimeError(f"DeepBind params dir not found: {params_dir}")
+
+    species_name = _species_code_to_name(species)
+    tech_tokens = [t.strip() for t in str(tech).split(",") if t.strip()]
+    tech_key = "_".join([t.replace(" ", "_") for t in tech_tokens]) if tech_tokens else "ALL"
+
+    ids_dir = root / "ids"
+    ids_dir.mkdir(parents=True, exist_ok=True)
+    ids_path = ids_dir / f"deepbind.{species}.tech_{tech_key}.ids"
+
+    # --- Validate cached IDS if present ---
+    if ids_path.exists() and ids_path.stat().st_size > 0:
+        existing: list[str] = []
+        with ids_path.open("r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                mid = line.strip()
+                if mid:
+                    existing.append(mid)
+
+        missing = [mid for mid in existing if not (params_dir / f"{mid}.txt").exists()]
+        if not missing:
+            return ids_path
+
+        log.warning(
+            "DeepBind: cached IDS has %d IDs missing param files (e.g. %s). Regenerating %s",
+            len(missing),
+            missing[0],
+            ids_path.name,
+        )
+        # fall through to regenerate
+
+    # --- Parse db.tsv (skip leading '#' comment block), filter species + tech ---
+    with db_tsv.open("r", encoding="utf-8", errors="replace") as f:
+        header = None
+        for line in f:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            header = line.split("\t")
+            break
+
+        if not header:
+            raise RuntimeError(f"DeepBind db.tsv appears empty or malformed: {db_tsv}")
+
+        try:
+            idx_id = header.index("ID")
+            idx_species = header.index("Species")
+            idx_experiment = header.index("Experiment")
+        except ValueError as e:
+            raise RuntimeError(f"DeepBind db.tsv missing expected columns. header={header}") from e
+
+        candidates: list[str] = []
+        for line in f:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) <= max(idx_id, idx_species, idx_experiment):
+                continue
+
+            sp = parts[idx_species].strip()
+            if sp != species_name:
+                continue
+
+            exp = parts[idx_experiment].strip().lower()
+            if tech_tokens:
+                if not any(t.lower() in exp for t in tech_tokens):
+                    continue
+
+            mid = parts[idx_id].strip()
+            if mid:
+                candidates.append(mid)
+
+    if not candidates:
+        raise RuntimeError(
+            f"No DeepBind model IDs found after filtering species='{species_name}' tech={tech_tokens}. "
+            f"Check db/db.tsv under {root}."
+        )
+
+    # --- Prune to IDs with actual param files ---
+    kept: list[str] = []
+    for mid in candidates:
+        if (params_dir / f"{mid}.txt").exists():
+            kept.append(mid)
+
+    if not kept:
+        raise RuntimeError(
+            f"DeepBind: after filtering species/tech, none of the IDs have param files under {params_dir}. "
+            f"(candidates={len(candidates)})"
+        )
+
+    # Optional: stable/deterministic ordering + dedup (db.tsv should already be stable, but safe)
+    seen = set()
+    kept_unique: list[str] = []
+    for mid in kept:
+        if mid not in seen:
+            seen.add(mid)
+            kept_unique.append(mid)
+
+    ids_path.write_text("\n".join(kept_unique) + "\n", encoding="utf-8")
+    log.info("DeepBind: wrote %d model IDs to %s", len(kept_unique), ids_path)
+    return ids_path

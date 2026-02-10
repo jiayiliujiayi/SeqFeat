@@ -20,4 +20,6 @@ dependencies:
   - bioconda::meme
   - bioconda::kipoi
   - bioconda::bioconductor-motifbreakr
+  - bioconda::bioconductor-dnashaper
   - conda-forge::biopython
+  - bioconda::kipoiseq

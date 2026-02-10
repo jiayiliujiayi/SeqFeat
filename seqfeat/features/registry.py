@@ -2,10 +2,18 @@ from __future__ import annotations
 from typing import Dict, List
 from .fimo import FimoFeature
 from .polyrun import PolyRunFeature
+from .gc import GCContentFeature
+from .kmer import KmerCountsFeature
+from .dnashape import DnaShapeFeature
+from .deepbind import DeepBindFeature
 
 FEATURE_REGISTRY: Dict[str, object] = {
     "fimo": FimoFeature(),
     "polyrun": PolyRunFeature(),
+    "gc": GCContentFeature(),
+    "kmer": KmerCountsFeature(),
+    "dnashape": DnaShapeFeature(),
+    "deepbind": DeepBindFeature(),
 }
 
 def resolve_features(requested: List[str]) -> List[object]:

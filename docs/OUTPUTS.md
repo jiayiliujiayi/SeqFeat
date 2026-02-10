@@ -1,172 +1,123 @@
-# SeqFeat — Outputs
+# SeqFeat Outputs
 
-This document specifies the output files produced by `seqfeat run`, including naming conventions, locations, and schemas at a high level.
+This document describes the **top-level output contract** written to `--outdir`.
 
-## Conventions
+## 1) `{prefix}.features.tsv` (sequence-level feature matrix)
 
-- `{outdir}`: output directory (CLI `--outdir`, default: `out`)
-- `{prefix}`: run prefix (CLI `--prefix`)
-- `.out/`: internal working directory under `{outdir}` (not intended as the main deliverable surface)
-- `chunk_XXXX`: zero-padded chunk index
+This is the **authoritative** merged feature matrix (one row per `seq_id`).
 
-SeqFeat always writes a **run plan** and a **log**. Non-dryrun runs additionally write feature tables and feature-specific artifacts.
+Typical columns include:
 
----
-
-## Always produced (dryrun and non-dryrun)
-
-### Run plan JSON
-**Path**
-- `{outdir}/{prefix}.run_plan.json`
-
-**Purpose**
-- Reproducibility / provenance: captures resolved inputs, normalized FASTA paths, resolved features, dependency checks, executor/chunk settings, and relevant gatekeeper metadata.
-
-### Log file
-**Default path**
-- `{outdir}/.out/log/{prefix}.log`
-
-**Notes**
-- Log destination is controlled by `--log-file` (directory), while file name is `{prefix}.log`.
-
----
-
-## Produced on non-dryrun
-
-### Combined feature matrix
-**Path**
-- `{outdir}/{prefix}.features.tsv`
-
-**Type**
-- Tab-delimited, wide table.
-
-**Required columns**
-- `seq_id` (sanitized stable ID; `seq0..seqN-1`)
-
-**Other columns**
-- One or more feature columns, typically namespaced by feature:
-  - `fimo.<db>.<metric>`
-  - `polyrun.<metric>`
-
-**Row semantics**
-- One row per `seq_id` in the normalized input FASTA used for featurization (for VCF TSV this is typically the **ref** FASTA unless you run alt separately or extend the pipeline).
-
-### Feature categories table
-**Path**
-- `{outdir}/{prefix}.features_categories.tsv`
-
-**Type**
-- Tab-delimited, long table.
-
-**Intended schema**
-- `feature` : column name as it appears in `{prefix}.features.tsv`
-- `category`: high-level category (e.g., `fimo`, `polyrun`)
-- `source`  : (optional) additional descriptor (e.g., `CIS_BP`, `ENCODE`, or empty)
-- `description` : (optional) short human-readable description
-
-This table is meant to help downstream plotting / feature selection by grouping columns.
-
----
-
-## Chunk workspace layout (non-dryrun)
-
-Chunks are processed under:
-
-- `{outdir}/.out/chunks/{prefix}/chunk_XXXX/`
-
-A chunk directory typically contains:
-- chunk-local sanitized FASTA(s)
-- chunk-local `.out/` directories for feature tools (e.g., FIMO output folders)
-- a chunk-level feature TSV produced by the feature execution step
-
-These files are considered internal and are primarily used for resume / debugging.
-
----
-
-## Feature-specific artifacts
-
-### FIMO (`--features fimo`)
-
-FIMO produces both **sequence-level summaries** and **raw hit tables**.
-
-#### FIMO summary (sequence-level)
-**Path**
-- `{outdir}/{prefix}.fimo_summary.tsv`
-
-**Type**
-- Tab-delimited, wide table keyed by `seq_id`.
-
-**Typical columns**
 - `seq_id`
-- `fimo.<dbslug>.n_hits`
-- `fimo.<dbslug>.min_pvalue`
-- `fimo.<dbslug>.min_qvalue`
-- `fimo.<dbslug>.max_score`
+- `polyrun.max_polyA_len`, `polyrun.max_polyT_len`, `polyrun.max_polyC_len`, `polyrun.max_polyG_len`
+- `gc.length`, `gc.gc_count`, `gc.gc_content`
+- `kmer.k`, `kmer.n_windows`, and k-mer count columns such as `kmer.k5_AAAAA` (or `kmer.k6_AAAAAA` when `--kmer-k 6`)
+- `dnashape.<shape>.nt<i>` per-position DNA shape values (e.g., `dnashape.HelT.nt1`, `dnashape.MGW.nt1`), computed by DNAshapeR (NA filled with 0).
+- FIMO summary metrics per DB (canonical in `features.tsv`):
+  - `fimo.<db_slug>.n_hits`
+  - `fimo.<db_slug>.min_pvalue`
+  - `fimo.<db_slug>.min_qvalue`
+  - `fimo.<db_slug>.max_score`
+- FIMO significant wide columns:
+  - `fimo_n_<DB>_motif_id_<MID>_alt_id_<ALT>`
+  - `fimo_score_<DB>_motif_id_<MID>_alt_id_<ALT>`
+- DeepBind model score columns:
+  - `deepbind.<MODEL_ID>` for each selected model (e.g., `deepbind.D00328.003`)
 
-Where `<dbslug>` is a normalized DB identifier derived from `--motif-db` (e.g., `cis_bp`, `encode`).
+Notes:
+- `<db_slug>` is normalized to lowercase token form (e.g., `cis_bp`, `encode`)
+- `<DB>` is uppercased token form used in filenames (e.g., `CIS_BP`, `ENCODE`)
+- DeepBind model panels are determined by `--deepbind-species` and `--deepbind-tech`, then pruned to IDs with `db/params/<ID>.txt`.
 
-This summary is designed to be directly mergeable into `{prefix}.features.tsv`.
+## 2) `{prefix}.features_categories.tsv` (data dictionary)
 
-#### FIMO raw hits (concatenated)
-**Path**
-- `{outdir}/{prefix}.fimo.tsv`
+A row-per-column data dictionary describing **sequence-level** columns present in `{prefix}.features.tsv`.
 
-**Type**
-- Tab-delimited, long table (concatenation of all chunk-level `fimo.tsv` files).
+Rules:
+- Includes `polyrun.*`, `gc.*`, `kmer.*`, `dnashape.*`, `deepbind.*`, `fimo.*`, and the sig-wide `fimo_n_*` / `fimo_score_*` columns.
+- **Must not** include hit-level raw FIMO columns (e.g., `motif_id`, `start`, `q-value`, etc.).
 
-**Contents**
-- The standard FIMO TSV columns (e.g., `motif_id`, `sequence_name`, `start`, `stop`, `strand`, `score`, `p-value`, `q-value`, `matched_sequence`, etc.) plus:
-  - `motif_db` (which DB produced the hit; useful when multi-DB is enabled)
+## 3) FIMO outputs
 
-**Where raw chunk files live**
-- Within each chunk workspace, e.g.:
-  - `{outdir}/.out/chunks/{prefix}/chunk_XXXX/.out/fimo/<...>/fimo.tsv`
+### 3.1 `{prefix}.fimo_<DB>.tsv` (hit-level raw, per DB)
 
-The pipeline concatenates these into `{outdir}/{prefix}.fimo.tsv`.
+Top-level concatenation of raw hit tables across chunks for each requested motif DB.
 
----
+Examples:
+- `{prefix}.fimo_CIS_BP.tsv`
+- `{prefix}.fimo_ENCODE.tsv`
 
-### polyrun (`--features polyrun`)
+These are **hit-level** and are intentionally excluded from categories.
 
-polyrun computes max homopolymer run lengths per sequence.
+### 3.2 `{prefix}.fimo_summary.tsv` (sequence-level summary)
 
-#### polyrun table (sequence-level)
-**Path**
-- `{outdir}/{prefix}.polyrun.tsv`
+Sequence-level summary metrics for FIMO, written as **aliases-only** (no duplicate canonical+alias columns).
 
-**Type**
-- Tab-delimited, wide table keyed by `seq_id`.
+Columns are of the form:
+- `fimo_<DB>_n_hits`
+- `fimo_<DB>_min_pvalue`
+- `fimo_<DB>_min_qvalue`
+- `fimo_<DB>_max_score`
 
-**Columns**
-- `seq_id`
-- `polyrun.max_polyA`
-- `polyrun.max_polyT`
-- `polyrun.max_polyC`
-- `polyrun.max_polyG`
+### 3.3 `{prefix}.fimo_<DB>_sig_hits_score.tsv` (sequence-level, wide)
 
-This table is designed to be directly mergeable into `{prefix}.features.tsv`.
+Per-motif significant hit summaries in wide format:
 
----
+- `fimo_n_<DB>_motif_id_<MID>_alt_id_<ALT>` = count of significant hits
+- `fimo_score_<DB>_motif_id_<MID>_alt_id_<ALT>` = mean score among significant hits
 
-## Notes on ID mapping and sanitized IDs
+Significance:
+- defined by `q-value <= --fimo-q-cutoff` (default 0.05)
+- scores for missing motifs are filled with `0.0`
 
-If `--sanitize` (default), SeqFeat writes ID maps for each input stream (input1/input2) during preprocessing:
+## 4) DeepBind outputs
 
-- `{outdir}/{prefix}.id_map.input1.tsv`
-- (paired mode planned) `{outdir}/{prefix}.id_map.input2.tsv`
+### 4.1 DeepBind asset + IDS cache (under `assets/`)
 
-The `seq_id` values used in feature outputs correspond to sanitized IDs and are stable by input row order.
+When `deepbind` is requested, SeqFeat ensures the DeepBind bundle exists under:
 
----
+- `assets/deepbind/zenodo_<record>/.../deepbind` (bundle root may be nested after unzip)
 
-## Resume behavior
+SeqFeat generates a cached IDS file under:
 
-If `--resume` is enabled, chunk processing will skip chunks that have already produced their expected outputs in the chunk workspace. This makes it safe to re-run interrupted runs without redoing completed chunks.
+- `assets/deepbind/zenodo_<record>/.../ids/deepbind.<species>.tech_<TECH>.ids`
 
----
+The IDS file is validated against `db/params/<ID>.txt`; stale IDs are removed and the file is regenerated if needed.
 
-## Future extensions (planned)
+### 4.2 DeepBind model score columns in `{prefix}.features.tsv`
 
-- Paired-mode feature tables for FASTA/BED inputs (`--mode paired`)
-- Additional feature families (DNA shape, k-mers, deep learning scores, bigWig signal summaries)
-- Stronger output schema guarantees and an optional machine-readable manifest of produced artifacts
+DeepBind contributes per-sequence score columns:
+
+- `deepbind.<MODEL_ID>`
+
+The number of columns depends on the selected model panel (species/tech) after pruning.
+
+## 5) Convenience exports
+
+Optional convenience exports derived from the final `{prefix}.features.tsv`:
+
+- `{prefix}_polyrun.tsv` contains: `seq_id` + all `polyrun.*` columns
+- `{prefix}_gc.tsv` contains: `seq_id` + all `gc.*` columns
+- `{prefix}_kmer.k<k>.tsv` contains: `seq_id` + all `kmer.*` columns; `<k>` reflects the effective `--kmer-k` used
+- `{prefix}_dnashape.tsv` contains: `seq_id` + all `dnashape.*` columns
+- `{prefix}_deepbind.tsv` contains: `seq_id` + all `deepbind.*` columns
+
+These are redundant with `{prefix}.features.tsv` and exist for UX / downstream tooling.
+
+## Internal outputs (for debugging)
+
+SeqFeat uses chunk-local working directories under:
+
+- `.out/chunks/{prefix}/chunk_0000/` (per chunk)
+
+Within each chunk, feature modules write per-feature tables to:
+
+- `.out/chunks/{prefix}/chunk_0000/.out/features/{prefix}.chunk_0000.<feature>.tsv`
+
+These are primarily for debugging; the authoritative final matrix is `{prefix}.features.tsv`.
+
+## Notes on `dnashape`
+
+- Requires `Rscript` plus R packages `DNAshapeR` and `Biostrings` in the runtime environment.
+- Requires uniform sequence length within each processed FASTA (per-chunk).
+- DNAshapeR generates intermediate `*.fa..*` files adjacent to the FASTA; SeqFeat cleans them up after extracting results.

@@ -36,6 +36,11 @@ def run_cmd(
     input2: Optional[Path] = typer.Option(None),
     features: List[str] = typer.Option(..., "--features", help="Comma-separated or repeated, e.g. --features fimo,polyrun"),
     motif_db: List[str] = typer.Option([], "--motif-db", help="Motif DB(s): CIS_BP, ENCODE. Comma-separated or repeated."),
+    fimo_q_cutoff: float = typer.Option(
+    0.05,
+    "--fimo-q-cutoff",
+    help="FIMO significant hit cutoff on q-value for *_sig_hits_score.tsv outputs.",
+    ),
     motif_species: str = typer.Option("Homo_sapiens", "--motif-species", help="Species key inside motif bundle (default Homo_sapiens)"),
     outdir: Path = typer.Option(Path("./out")),
     prefix: Optional[str] = typer.Option(None),
@@ -63,6 +68,12 @@ def run_cmd(
     executor: str = typer.Option("serial", "--executor", help="serial|local|slurm"),
     jobs: int = typer.Option(1, "--jobs", help="Local parallel workers (executor=local)"),
     resume: bool = typer.Option(True, "--resume/--no-resume"),
+    kmer_k: int = typer.Option(5, "--kmer-k", help="k for k-mer counts feature (default 5).",),
+    deepbind_dir: Optional[Path] = typer.Option(None, "--deepbind-dir", help="Path to DeepBind folder (contains deepbind executable and *.IDS)."),
+    deepbind_exe: Optional[Path] = typer.Option(None, "--deepbind-exe", help="Path to deepbind executable."),
+    deepbind_ids: Optional[Path] = typer.Option(None, "--deepbind-ids", help="Path to DeepBind IDS file (e.g., HomoSapiens_SELEX_ChIP.IDS)."),
+    deepbind_zenodo_record: str = typer.Option("18573851", "--deepbind-zenodo-record", help="Zenodo record id for DeepBind assets."),
+    
 ):
     feats = _parse_csv_tokens(features)
     motif_dbs = _parse_csv_tokens(motif_db) if motif_db else []
@@ -113,6 +124,12 @@ def run_cmd(
         resume=resume,
         motif_db=motif_dbs if motif_dbs else None,
         motif_species=motif_species,
+        fimo_q_cutoff=fimo_q_cutoff,
+        kmer_k=kmer_k,
+        deepbind_dir=str(deepbind_dir) if deepbind_dir else None,
+        deepbind_exe=str(deepbind_exe) if deepbind_exe else None,
+        deepbind_ids=str(deepbind_ids) if deepbind_ids else None,
+        deepbind_zenodo_record=deepbind_zenodo_record,
     )
 
     raise typer.Exit(run_pipeline(cfg))

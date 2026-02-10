@@ -1,142 +1,63 @@
+
+---
+
+## `ROADMAP.md` (updated)
+
+```md
 # SeqFeat Roadmap
 
-_Last updated: 2026-02-05_
+This roadmap is organized into phases. Items marked ✅ are implemented and working end-to-end.
 
-SeqFeat (`seqfeat`) is a Typer-based CLI for sequence featurization on HPC (Conda-first; Singularity-friendly). The project is currently focused on **robust input ingestion, sanitization, normalization, and reproducible planning (`--dryrun`)** before implementing heavy feature computation.
+## P1 — Core CLI + chunking ✅
 
----
+- ✅ Typer-based CLI (`seqfeat run`)
+- ✅ Chunking + resume (`DONE` markers; `--resume`)
+- ✅ Feature registry + dependency checks
+- ✅ Input autodetection for `--input1`:
+  - ✅ FASTA
+  - ✅ BED (requires `--genome`)
+  - ✅ VCF-TSV (requires `--genome`; emits ref/alt internally; paired mode not fully implemented)
 
-## Guiding principles
+## P2 — Motifs / FIMO ✅
 
-- **Sanitize early**: convert arbitrary record IDs into stable `seq0..seqN-1` before any downstream processing.
-- **Reproducible runs**: seed-controlled, always emit a `{outdir}/{prefix}.run_plan.json` describing resolved inputs, outputs, and dependency checks.
-- **HPC-first ergonomics**: no Docker requirement during development; compatible with Singularity.
-- **External assets**: large reference files are not bundled; they are checked under `--asset-dir` and downloaded once if missing (Zenodo planned, but URL-agnostic).
+- ✅ FIMO motif scanning
+- ✅ Multi motif-DB support (`--motif-db CIS_BP,ENCODE`)
+- ✅ Asset auto-resolution:
+  - detect under `assets/motifs/` or treat as path
+  - else download+extract via `seqfeat/assets.py` (unless `--no-auto-download`)
+- ✅ Output contract:
+  - per-DB raw hit TSVs: `{prefix}.fimo_<DB>.tsv`
+  - per-seq summary: `{prefix}.fimo_summary.tsv` (aliases-only)
+  - per-DB significant wide tables: `{prefix}.fimo_<DB>_sig_hits_score.tsv`
+- ✅ `--fimo-q-cutoff` controls sig-hit definition; run plan records the effective cutoff used
 
----
+## P2.5 — Sequence composition features ✅
 
-## Current status (baseline)
+- ✅ `polyrun` — max homopolymer lengths
+- ✅ `gc` — GC content (`gc.length`, `gc.gc_count`, `gc.gc_content`)
+- ✅ `kmer` — k-mer counts (default 5-mers; configurable via `--kmer-k`)
+- ✅ Convenience exports derived from final matrix:
+  - `{prefix}_polyrun.tsv`
+  - `{prefix}_gc.tsv`
+  - `{prefix}_kmer.k<k>.tsv`
 
-### Implemented
-- CLI shape: `seqfeat run ...`
-- `--dryrun`: creates run plan JSON + logs under `{outdir}/.out/log/{prefix}.log`
-- Inputs:
-  - FASTA
-  - BED (3-col or 4-col with name)
-  - VCF-like TSV (**5-column TSV**: `chr pos name ref alt`), tolerant of ragged rows (`NF>=5`, extras ignored)
-- Sanitization (`--sanitize` default True):
-  - emits `*.id_map.input1.tsv`
-  - uses `seq0..seqN-1` as stable join keys
-- Normalization:
-  - BED → fixed-length windows → FASTA using reference genome
-  - VCF TSV (single-input only) → window BED → **ref + alt FASTA**
-- Feature framework:
-  - `seqfeat/features/` scaffold (`base.py`, `registry.py`, `fimo.py`)
-  - dependency checks run in dryrun (`--strict/--no-strict`)
-- Tests:
-  - minimal pytest suite; currently passing
+## P3 — Feature expansion ✅/WIP
 
-### Not implemented yet
-- Paired mode for FASTA/BED (VCF TSV “paired” is represented by ref/alt outputs, not `--input2`)
-- Dummy generation (`--dummy`) end-to-end
+- ✅ `dnashape` — DNAshapeR per-position shape features (uniform-length required; mixed-length detected and skipped)
+- ✅ `deepbind` — DeepBind binding scores with asset auto-download + IDS generation
+  - IDS is filtered by species/tech and pruned to models that have `db/params/<ID>.txt`
+  - cached IDS is validated and regenerated if stale
+- [ ] DeepSEA features
+- [ ] Optional “summarized dnashape” mode (mean/max/std per shape) to reduce dimensionality
+- [ ] Optional paired mode (ref/alt; seq1/seq2) across supported inputs
 
----
+## P4 — Engineering / UX
 
-## Milestones
-
-### P0 — (Completed) Enable non-dryrun execution + first real features (FIMO + polyrun)
-
-**P0.1 Non-dryrun execution skeleton**
-- Implement compute branch in `pipeline.py`:
-  - build base DF keyed by `seq_id`
-  - iterate selected features; each returns DF keyed by `seq_id`
-  - left-join into final matrix
-  - write outputs
-- Add I/O helpers:
-  - TSV output as default (R-friendly)
-  - optional parquet later
-- Outputs (proposal):
-  - `{outdir}/{prefix}.features.tsv`
-  - `{outdir}/{prefix}.run_plan.json` (also in non-dryrun)
-  - id map TSV(s) if sanitize enabled
-
-**P0.2 Real FIMO feature**
-- Add `--motif-db PATH` (preferred) or manage motif DB under assets (later)
-- Run `fimo` and summarize per `seq_id`:
-  - total hit count
-  - best p-value / q-value
-  - optional top-N motif hit counts (configurable)
-- Write raw artifacts under `{outdir}/{prefix}.fimo/` (or similar)
-
-**P0.3 Output contract + docs**
-- Document file outputs in README
-- Include a schema snippet for the feature table and run plan
-
----
-
-### P1 — Paired mode for FASTA/BED (VCF TSV stays single-input)
-
-**P1.1 Paired FASTA**
-- Read + sanitize both inputs
-- Preflight:
-  - record count equality: hard fail if mismatch
-  - per-row length equality: warn and set `dnashape_eligible=False` if mismatch
-- Provide `ctx.fasta1` and `ctx.fasta2` to paired-capable features
-
-**P1.2 Paired BED**
-- Same as FASTA, but normalize both to same window length prior to FASTA extraction
-
----
-
-### P2 — Dummy mode for stress testing
-
-- Implement `--dummy` generation for:
-  - FASTA/BED/VCF TSV
-  - “weird” IDs containing `:*<>` (no whitespace)
-- Implement `--dummy_paired` for FASTA/BED
-- Ensure `--dummy + --dryrun` works: generate → sanitize → normalize → dep-check → run plan → exit
-- Add tests for dummy parsing + sanitize mapping robustness
-
----
-
-### P3 — Additional features (incremental, one feature per milestone)
-
-Suggested order:
-1. `dna_shape` (DNAshapeR wrapper; only if `dnashape_eligible=True`)
-2. `kmer` counts (fast; no external deps)
-3. `deepsea` / `sei` inference (batch_size aware; HPC/GPU considerations)
-4. BigWig-based epigenetic summaries (requires bigwig assets + tooling)
-
-Each feature must implement:
-- `check_deps(ctx)`
-- `compute(ctx) -> DataFrame` keyed by `seq_id`
-- optional raw artifact output directory
-
----
-
-### P4 — Asset management hardening
-
-- Formalize asset registry:
-  - hg19/hg38 FASTA URLs + optional checksums
-  - optional chrom sizes
-- `--no-auto-download`: strict fail with actionable error message
-- Optional: index generation (`.fai`) and caching policy
-
----
-
-### P5 — Documentation + reproducibility polish
-
-- Expand `docs/INPUT_FORMATS.md`:
-  - examples for FASTA/BED/vars.tsv
-  - ragged TSV behavior
-  - VCF TSV indel policy notes
-- Keep `docs/DEVLOG.md` updated per milestone
-- Add `docs/ROADMAP.md` (this file)
-
----
-
-### P6 — Packaging + HPC distribution
-
-- Keep Conda dev workflow as primary
-- Provide Singularity recipe later (optional)
-- Avoid bundling large assets in package wheels/sdist
+- [ ] Strengthen test coverage (pytest) for:
+  - presence of new feature columns in `features.tsv` (incl. deepbind, dnashape)
+  - correctness of convenience exports (`*_deepbind.tsv` included)
+  - categories exclude hit-level raw FIMO columns
+  - `--kmer-k` changes output deterministically
+  - deepbind IDS pruning: no IDs without `db/params/<ID>.txt`
+- [ ] Improve `--resume` UX (warn if requested features differ from cached chunks)
+- [ ] Add `seqfeat features list` and `seqfeat outputs describe` helpers (optional)

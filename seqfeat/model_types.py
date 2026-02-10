@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Literal
 
@@ -70,3 +70,16 @@ class Config:
     # Motifs (for FIMO)
     motif_db: List[str] | None = None
     motif_species: str = "Homo_sapiens"
+    fimo_q_cutoff: float = 0.05
+
+    # kmer_k counts
+    kmer_k: int = 5
+
+    # dnashape
+
+    # deepbind
+    deepbind_dir: Optional[str] = None
+    deepbind_exe: Optional[str] = None
+    deepbind_ids: Optional[str] = None
+    deepbind_zenodo_record: str = "18573851"
+    

@@ -1,131 +1,46 @@
-# SeqFeat — Input Formats
+# SeqFeat Input Formats
 
-This document defines the supported input formats and the normalization rules applied before featurization.
+SeqFeat supports multiple input formats for `--input1`. Format is autodetected.
 
----
+## 1) FASTA
 
-## Supported formats
+- Input: a FASTA file, one record per sequence.
+- Output rows: one row per FASTA record (`seq_id` derived from header, possibly sanitized).
 
-- FASTA (`.fa/.fasta/.fna`)
-- BED (`.bed`; 3-column or 4-column with name)
-- VCF TSV (VCF-like 5-column TSV): `chr, pos, name, ref, alt` (extra columns ignored)
+Sanitization:
+- FASTA record IDs may be sanitized into stable `seqN` IDs depending on `--sanitize`.
+- If sanitization changes IDs, `{prefix}.id_map.input1.tsv` is written.
 
-Format detection is currently extension-based.
+Sequence letters:
+- Features generally assume DNA.
+- `gc` and `kmer` treat only A/C/G/T as valid; `gc.length` counts A/C/G/T only, and `kmer` skips windows containing non-ACGT characters (e.g., `N`).
 
----
+DNAshapeR compatibility:
+- `dnashape` requires **uniform sequence length** within the FASTA being processed (per-chunk). Mixed-length inputs should be split by length or run without `dnashape`.
+- SeqFeat detects mixed lengths and skips `dnashape` with a warning.
 
-## FASTA
+DeepBind compatibility:
+- `deepbind` consumes the chunk FASTA via stdin (DeepBind supports FASTA input) and emits per-sequence model score columns.
+- DeepBind does not require uniform length, but runtime scales with number of models selected.
 
-### Requirements
-- Standard FASTA format:
-  - header lines start with `>`
-  - sequence lines follow headers (single-line sequences recommended)
+## 2) BED (3–6 columns)
 
-### Sanitization
-If `--sanitize` (default TRUE):
-- Headers are replaced with `seq0..seqN-1`
-- An ID map TSV is exported:
-  - `seq_id`, `row_index`, `orig_id`
+- Requires `--genome` to extract sequence from a reference FASTA.
+- `name` column is used if present; otherwise IDs are generated.
+- Output rows: one row per BED interval.
+- Once intervals are converted to FASTA internally, features behave identically to FASTA mode (including `deepbind`).
 
-### Gatekeeper checks
-- Single mode: if sequences have mixed lengths, DNAshapeR is marked ineligible (warn + skip later)
+## 3) VCF-TSV variant table
 
----
+- Requires `--genome`.
+- Input is a tab-delimited table representing variants.
+- SeqFeat currently emits ref/alt sequences internally; paired mode is not fully implemented in this pipeline.
 
-## BED
+Expected columns (minimum):
+- `chrom`, `pos`, `ref`, `alt`
+Optional:
+- an identifier column (e.g., `id`/`name`), depending on your input reader contract.
 
-### Requirements
-- 3 columns: `chr  start  end` (0-based, half-open)
-- Optional 4th column: `name`
-- Tab-delimited recommended.
+## Notes on paired mode
 
-### Sanitization
-If `--sanitize`:
-- If a name column exists, it is mapped; otherwise one is created.
-- Output IDs become `seq0..seqN-1`
-- ID map TSV is exported and the mapping path is logged.
-
-### Normalization (requires reference genome)
-BED is converted to FASTA using the reference genome FASTA (and a fixed-length resize policy).
-
-Rules:
-- Intervals are resized to a fixed target length before extraction:
-  - Single mode: `target_len = max interval length within the file`
-
----
-
-## VCF TSV (5-column)
-
-### Definition
-A **tab-delimited** file with **at least 5 columns**, interpreted as:
-
-1. `chr`  (e.g., chr1)
-2. `pos`  (1-based position; VCF-like)
-3. `name` (variant ID; may be empty or '.')
-4. `ref`
-5. `alt`
-
-**Extra trailing columns are ignored**. Lines starting with `#` are ignored.
-
-### Sanitization
-If `--sanitize`:
-- `name` (if usable) is mapped; otherwise `seq0..seqN-1` assigned
-- ID map TSV is exported:
-  - `seq_id`, `row_index`, `orig_id`
-
-### Normalization (requires reference genome)
-VCF TSV is converted into **two FASTA files**:
-- `ref` windows: `{prefix}.ref.sanitized.fa`
-- `alt` windows: `{prefix}.alt.sanitized.fa`
-
-Window definition:
-- `--flank` bases on each side (default: 150)
-- window length is `2*flank + 1`
-
-Mode rules:
-- VCF TSV is **single input only**:
-  - `--input2` is invalid
-  - `--mode paired` is ignored (pairing is internally ref vs alt)
-
----
-
-## Reference genome requirements
-
-BED and VCF TSV require a genome FASTA for sequence extraction:
-- Provide `--genome hg19|hg38`
-- Provide `--asset-dir` (default: `assets/`)
-
-If the FASTA is missing, the tool can auto-download once unless disabled (`--no-auto-download`).
-
----
-
-## Motif DB requirements (FIMO)
-
-If you run feature `fimo`, you must provide `--motif-db`.
-
-Accepted `--motif-db` values:
-- `CIS_BP` (download MEME motif bundle → extract `CIS-BP_* / Homo_sapiens.meme`)
-- `ENCODE` (download Factorbook motif catalog)
-- a direct path to a local `.meme` file
-
-Multiple DBs are supported (comma-separated or repeated flags):
-```bash
---motif-db CIS_BP,ENCODE
-# or
---motif-db CIS_BP --motif-db ENCODE
-```
-
-Motif assets are cached under `{asset_dir}/motifs/` unless `--no-auto-download` is set.
-
----
-
-## Common pitfalls
-
-- VCF TSV parsing errors often come from:
-  - spaces instead of tabs
-  - missing fields (`NF<5`)
-
-Recommended validation:
-```bash
-awk -F'\t' 'NF<5 {{print NR, NF, $0}}' vars.tsv
-```
+- Paired mode (`--mode paired`) is planned, but chunking+paired support is not implemented in this pipeline version.
