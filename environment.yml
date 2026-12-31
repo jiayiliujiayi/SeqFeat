@@ -9,7 +9,7 @@ dependencies:
   # Python runtime
   - python=3.11
   - pip
-  - setuptools>=68,<81
+  - setuptools>=77,<81
   - wheel
 
   # Core SeqFeat dependencies
