@@ -20,20 +20,93 @@ It integrates seven feature families into a unified feature matrix and supports 
 
 ## Installation
 
-Install SeqFeat into a configured Python environment:
+SeqFeat supports a lightweight Python installation and a Conda-based
+bioinformatics environment. Python 3.11 is the validated release
+configuration.
+
+### Option 1: Core Python installation
+
+From the cloned repository:
 
 ```bash
-pip install -e .
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install .
 ```
 
-The repository includes `environment.yml` for environment configuration. Depending on the selected feature families, additional executables, model assets, or R packages are required.
+This installation supports core sequence features such as GC content,
+k-mer frequencies, and nucleotide homopolymer runs without external
+bioinformatics tools.
 
-Check the installed CLI:
+Additional feature families require their corresponding executables,
+R packages, model assets, or network services.
+
+### Option 2: Conda bioinformatics environment
+
+For analyses requiring FIMO, DNAshapeR, or genomic sequence processing:
 
 ```bash
+CONDA_CHANNEL_PRIORITY=strict conda env create -f environment.yml
+conda activate seqfeat-dev
+python -m pip install --no-deps .
+```
+
+The supplied environment defines the required Python dependencies and
+the following validated bioinformatics components:
+
+| Component | Version |
+|---|---|
+| SAMtools | 1.24 |
+| BEDTools | 2.31.1 |
+| MEME Suite / FIMO | 5.5.9 |
+| R | 4.3.3 |
+| DNAshapeR | 1.30.0 |
+| Biostrings | 2.70.1 |
+
+On HPC systems, preloaded software modules or inherited Python paths
+may override the active Conda environment. If this occurs, isolate
+the environment before installation and execution:
+
+```bash
+unset PYTHONPATH
+export PYTHONNOUSERSITE=1
+export PATH="$CONDA_PREFIX/bin:$PATH"
+hash -r
+```
+
+### Optional local Sei inference
+
+Install the additional Python dependencies for local Sei inference:
+
+```bash
+python -m pip install ".[sei-local]"
+```
+
+For GPU inference, select a PyTorch build compatible with the target
+hardware and CUDA runtime. The full-feature development environment
+used PyTorch 2.3.1 with CUDA 12.1, h5py 3.10.0, and SciPy 1.17.1.
+This is a previously used configuration rather than a requirement
+for all installations.
+
+DeepBind, motif databases, reference genomes, and local Sei model
+files are managed separately from the Python package. Their
+availability and usage terms depend on the selected feature families
+and external resources.
+
+### Verify installation
+
+```bash
+python -m pip check
 seqfeat --help
 seqfeat run --help
 seqfeat audit --help
+```
+
+For development and regression testing:
+
+```bash
+python -m pip install ".[dev]"
+python -m pytest -q
 ```
 
 ## Quick start
@@ -66,6 +139,60 @@ seqfeat run \
 Paired input files must contain corresponding records in the same order.
 
 Side-specific columns are labeled `input1` and `input2`. Differential features are calculated as `input2 - input1` for compatible numeric features. For reference/alternate sequences, providing REF as input1 and ALT as input2 therefore produces ALT-minus-REF differences.
+
+### Reproducible installation smoke test
+
+The following example requires no external models, databases, or
+genomic reference files.
+
+```bash
+mkdir -p smoke_test
+cd smoke_test
+
+printf '>a\nAAAA\n>b\nCCCC\n>c\nACGT\n' > ref.fa
+printf '>a\nCCCC\n>b\nAAAA\n>c\nACGT\n' > alt.fa
+
+seqfeat run \
+    --mode single \
+    --input1 ref.fa \
+    --features gc \
+    --executor serial \
+    --prefix single \
+    --outdir single_out \
+    --no-auto-download \
+    --strict
+
+seqfeat run \
+    --mode paired \
+    --input1 ref.fa \
+    --input2 alt.fa \
+    --features gc \
+    --executor serial \
+    --prefix paired \
+    --outdir paired_out \
+    --no-auto-download \
+    --strict
+```
+
+Expected values in `single_out/single.features.tsv`:
+
+| seq_id | gc.gc_content | gc.gc_count | gc.length |
+|---|---:|---:|---:|
+| seq0 | 0.0 | 0 | 4 |
+| seq1 | 1.0 | 4 | 4 |
+| seq2 | 0.5 | 2 | 4 |
+
+Expected values in `paired_out/paired.features.diff.tsv`:
+
+| seq_id | gc.diff.gc_content | gc.diff.gc_count | gc.diff.length |
+|---|---:|---:|---:|
+| seq0 | 1 | 4 | 0 |
+| seq1 | -1 | -4 | 0 |
+| seq2 | 0 | 0 | 0 |
+
+These values verify sequence-level GC calculations and the
+ALT-minus-REF differential convention. Sequence identifiers are
+normalized to zero-based IDs in the feature tables.
 
 ## Supported input formats
 

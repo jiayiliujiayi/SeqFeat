@@ -1,51 +1,41 @@
 name: seqfeat-dev
 
 channels:
-  - pytorch
-  - nvidia
-  - bioconda
   - conda-forge
+  - bioconda
+  - nodefaults
 
 dependencies:
+  # Python runtime
   - python=3.11
   - pip
+  - setuptools>=68,<81
+  - wheel
 
-  # core python deps
+  # Core SeqFeat dependencies
+  - numpy=1.26.4
+  - pandas=2.2.1
   - click<8.2
-  - typer
-  - pandas
-  - numpy
-  - requests
-  - rich
-  - pyfaidx
-  - pysam
-  - docopt
-  - biopython
+  - typer>=0.12,<0.16
+  - pyyaml>=6.0
+  - requests>=2.31
+  - rich>=13.0
+  - urllib3>=1.26
 
-  # dev / QA
-  - pytest
+  # Bioinformatics executables
+  - samtools=1.24
+  - bedtools=2.31.1
+  - meme=5.5.9
+
+  # DNAshape feature dependencies
+  - r-base=4.3.3
+  - bioconductor-dnashaper=1.30.0
+  - bioconductor-biostrings=2.70.1
+
+  # Development and quality assurance
+  - pytest>=8.0
   - ruff
   - jq
 
-  # command-line bio tools / R bioc
-  - samtools
-  - bedtools
-  - meme
-  - bioconductor-motifbreakr
-  - bioconductor-dnashaper
-
-  # PyTorch
-  #- pytorch=2.3.1
-  #- torchvision
-  #- torchaudio
-  #- cpuonly
-  #- pytorch-cuda=12.1
-
-  # keep pkg_resources available for older deps
-  - setuptools<81
-
-  # parquet
-  - pyarrow
-
-  - pip:
-      - selene-sdk==0.6.0
+  # Local Sei inference is installed separately using
+  # the appropriate CPU or CUDA PyTorch configuration.

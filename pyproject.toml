@@ -45,6 +45,7 @@ dev = [
 ]
 sei-local = [
   "h5py>=3.9",
+  "scipy>=1.10",
   "torch>=2.0",
 ]
 all = [
@@ -58,7 +59,7 @@ seqfeat = "seqfeat.cli:app"
 include-package-data = true
 
 [tool.setuptools.packages.find]
-include = ["seqfeat*"]
+include = ["seqfeat", "seqfeat.*"]
 exclude = ["tests*", "out*", "build*", "dist*"]
 
 [tool.ruff]
