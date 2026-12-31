@@ -1279,6 +1279,12 @@ class TestFeatureAssetScope(unittest.TestCase):
             "seqfeat.pipeline._submit_sbatch",
             side_effect=AssertionError("Unexpected Slurm submission"),
         ) as submit, patch(
+            "seqfeat.features.fimo.shutil.which",
+            return_value=None,
+        ), patch.dict(
+            "os.environ",
+            {"FIMO_BIN": "/nonexistent/seqfeat-test-fimo"},
+        ), patch(
             "seqfeat.fimo_postprocess.validate_manifest_chunk_cache",
             wraps=validate_manifest_chunk_cache,
         ) as validator:

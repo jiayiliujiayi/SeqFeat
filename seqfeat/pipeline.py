@@ -3173,6 +3173,16 @@ def _run_pipeline_impl(config: Config, _slurm_child_payload: Optional[Dict[str, 
             if feat_name in dependency_errors:
                 continue
 
+            # Merge-only validates existing computational results.
+            # Asset resolution and fingerprint validation remain mandatory,
+            # but feature computation dependencies are not required.
+            if merge_only:
+                log.debug(
+                    "Merge-only: skipping computational dependency check for %s",
+                    feat_name,
+                )
+                continue
+
             try:
                 feat.check_deps(ctx_dep)
             except Exception as e:
