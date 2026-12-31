@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use SeqFeat in your research, please cite this software."
+title: "SeqFeat"
+type: software
+authors:
+  - given-names: Jiayi
+    family-names: Liu
+    orcid: "https://orcid.org/0000-0001-6432-0124"
+  - given-names: Anat
+    family-names: Kreimer
+    orcid: "https://orcid.org/0000-0002-3066-5498"
+version: "0.1.0b1"
+license: MIT
+repository-code: "https://github.com/jiayiliujiayi/SeqFeat"
+abstract: "SeqFeat is a scalable, chunked, resume-capable command-line tool for extracting sequence-level features from genomic DNA, supporting single and paired sequence analysis with serial, local parallel, and Slurm execution."
+keywords:
+  - bioinformatics
+  - regulatory genomics
+  - sequence featurization
+  - motif scanning
+  - high-performance computing
