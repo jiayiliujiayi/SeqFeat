@@ -175,3 +175,103 @@ This entry summarizes previously implemented capabilities verified or documented
 - Confirmed `seqfeat run` executes in Singularity and HPC-style contexts
 - Chunk outputs live under `.out/chunks/{prefix}/chunk_0000/` with `DONE` markers
 - `--resume` skips completed chunks
+
+## 2026-12-31 — Release validation and environment portability
+
+### Release candidate
+
+- Development commit: `cf8097f`.
+- Package version: `0.1.0b1`.
+- Build artifacts: Python wheel and source distribution.
+- Package discovery restricted to `seqfeat` and `seqfeat.features`.
+- Generated outputs, runtime assets, and local backups excluded from
+  version control and release package contents.
+
+### Fresh Python environment validation
+
+- Python: 3.11.
+- NumPy: 2.4.6.
+- pandas: 3.1.2.
+- pytest: 9.2.0.
+- Wheel installation and CLI execution: PASS.
+- Single and paired GC numerical smoke tests: PASS.
+- Regression suite: 216 tests passed, 10 subtests passed.
+- Dependency consistency check: PASS.
+
+### Fresh Conda environment validation
+
+The revised environment.yml was successfully resolved and installed
+using strict channel priority.
+
+Validated components:
+
+| Component | Version |
+|---|---|
+| Python | 3.11 |
+| NumPy | 1.26.4 |
+| pandas | 2.2.1 |
+| SAMtools | 1.24 |
+| BEDTools | 2.31.1 |
+| MEME Suite / FIMO | 5.5.9 |
+| R | 4.3.3 |
+| DNAshapeR | 1.30.0 |
+| Biostrings | 2.70.1 |
+
+Real FIMO and DNAshapeR execution passed in the fresh Conda
+environment. DNAshapeR generated 358 columns for two test sequences.
+Streaming integration and output validation completed successfully.
+
+The local Sei development runtime used:
+
+- PyTorch 2.3.1+cu121.
+- CUDA build 12.1.
+- h5py 3.10.0.
+- SciPy 1.17.1.
+
+SciPy was added to the optional sei-local dependencies because
+the inspected external Sei model directly imports scipy.interpolate.
+The unused Selene SDK dependency was removed from environment.yml.
+Fresh-environment local Sei inference requires separate validation.
+
+### Amarel HPC environment lessons
+
+1. Temporary directories under /tmp are node-local. Restarting an srun
+   session on a different compute node can make the previous temporary
+   environment, build artifacts, and validation logs inaccessible.
+
+2. Environment variables exported in one terminal session are not
+   necessarily retained when a new session is started.
+
+3. Conda shell initialization may need to be repeated after restarting
+   a shell. On the development HPC system, source the conda.sh script
+   before activating a Conda environment.
+
+4. Preloaded HPC software can override Conda executables. During
+   validation, the community SAMtools 1.23 executable was initially
+   selected instead of environment-local SAMtools 1.24.
+
+5. Inherited Python paths or user site-packages can expose unrelated
+   Jupyter and Kipoi packages, producing misleading pip check errors.
+
+6. Isolating Python paths, disabling user site-packages, placing
+   CONDA_PREFIX/bin first in PATH, and refreshing shell command
+   resolution eliminated these issues. The isolated environment
+   passed pip check and selected SAMtools 1.24 correctly.
+
+7. Conda package metadata can differ from the actual imported Python
+   versions when pip packages overwrite Conda-managed packages.
+   Runtime imports and executable versions must therefore be verified.
+
+### Shared-storage release validation
+
+After changing Amarel compute nodes, the original node-local temporary
+environment was inaccessible. A replacement environment was created
+successfully on shared project storage:
+
+- Validation directory:
+  /projectsp/f_ak1833_1/jliu/test/seqfeat-release-89tpJK
+- Conda environment creation: PASS.
+- Further optional-feature validation: pending.
+
+The shared-storage environment is a development-validation resource,
+not a prerequisite or hard-coded path for public SeqFeat users.
