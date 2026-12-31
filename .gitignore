@@ -9,9 +9,34 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .DS_Store
+*.pyo
+*.pyd
+*.bak.py
+.out/
 
 # Assets are large; keep directory but avoid committing large FASTAs
 assets/genome/*.fa
 assets/genome/*.fa.gz
 assets/genome/*.fai
 assets/genome/*.sizes
+
+# Locally managed runtime assets
+/assets/
+
+# Temporary validation directories and backups
+/.seqfeat-*/
+/.backup_*/
+*.bak_*
+
+# Local package archives and validation logs
+/*.zip
+/seqfeat_step*_source.tar.gz
+/seqfeat_*pytest*.txt
+
+# Generated sample and stress-test outputs
+/seqfeat_all_features_sample_scripts/seqfeat_out_*/
+/seqfeat_all_features_sample_scripts/stress_inputs/
+/seqfeat_all_features_sample_scripts/*.log
+/seqfeat_all_features_sample_scripts/*.zip
+/seqfeat_all_features_sample_scripts/*_jobid.txt
+/seqfeat_all_features_sample_scripts/*.start_time.txt

@@ -1,25 +1,51 @@
 name: seqfeat-dev
+
 channels:
+  - pytorch
+  - nvidia
+  - bioconda
   - conda-forge
+
 dependencies:
   - python=3.11
   - pip
+
+  # core python deps
+  - click<8.2
   - typer
   - pandas
   - numpy
   - requests
-  - pytest
   - rich
   - pyfaidx
   - pysam
-  - samtools
-  - bedtools
+  - docopt
+  - biopython
+
+  # dev / QA
   - pytest
   - ruff
   - jq
-  - bioconda::meme
-  - bioconda::kipoi
-  - bioconda::bioconductor-motifbreakr
-  - bioconda::bioconductor-dnashaper
-  - conda-forge::biopython
-  - bioconda::kipoiseq
+
+  # command-line bio tools / R bioc
+  - samtools
+  - bedtools
+  - meme
+  - bioconductor-motifbreakr
+  - bioconductor-dnashaper
+
+  # PyTorch
+  #- pytorch=2.3.1
+  #- torchvision
+  #- torchaudio
+  #- cpuonly
+  #- pytorch-cuda=12.1
+
+  # keep pkg_resources available for older deps
+  - setuptools<81
+
+  # parquet
+  - pyarrow
+
+  - pip:
+      - selene-sdk==0.6.0

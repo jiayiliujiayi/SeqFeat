@@ -1,0 +1,60 @@
+features:
+  polyrun:
+    chunk_size: 1000000
+    child_cpus: 1
+    child_mem: 4G
+    child_time: 01:00:00
+    max_inflight: 1
+    sbatch_args: --partition=main --time=01:00:00
+  gc:
+    chunk_size: 1000000
+    child_cpus: 1
+    child_mem: 4G
+    child_time: 01:00:00
+    max_inflight: 1
+    sbatch_args: --partition=main --time=01:00:00
+  kmer:
+    chunk_size: 100000
+    child_cpus: 1
+    child_mem: 32G
+    child_time: 03:00:00
+    max_inflight: 3
+    sbatch_args: --partition=main --time=03:00:00
+  deepbind:
+    chunk_size: 150
+    child_cpus: 1
+    child_mem: 8G
+    child_time: 04:00:00
+    max_inflight: 20
+    sbatch_args: --partition=main --time=04:00:00
+  dnashape:
+    chunk_size: 50000
+    child_cpus: 2
+    child_mem: 96G
+    child_time: 06:00:00
+    max_inflight: 3
+    sbatch_args: --partition=mem --time=06:00:00
+  fimo:
+    chunk_size: 5
+    child_cpus: 2
+    child_mem: 32G
+    child_time: 08:00:00
+    max_inflight: 8
+    sbatch_args: --partition=mem --time=08:00:00
+    merge_mem: 64G
+    merge_time: 1-00:00:00
+    postprocess_cpus: 1
+    postprocess_mem: 8G
+    postprocess_time: 02:00:00
+    postprocess_partition: main
+    postprocess_max_inflight: 4
+  deepsea:
+    chunk_size: 10000
+    deepsea_chunk_size: 10000
+    child_cpus: 2
+    child_mem: 96G
+    child_time: 08:00:00
+    max_inflight: 4
+    sbatch_args: --partition=mem --time=08:00:00
+    merge_mem: 256G
+    merge_time: '12:00:00'

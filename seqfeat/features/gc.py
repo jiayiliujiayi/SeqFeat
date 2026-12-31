@@ -63,7 +63,7 @@ class GCContentFeature:
     name: str = "gc"
 
     def check_deps(self, ctx: FeatureContext) -> None:
-        if not ctx.fasta1:
+        if not ctx.fasta1 and not (ctx.extra or {}).get("input_fasta_deferred", False):
             raise RuntimeError("FASTA input (fasta1) is required for GCContentFeature but was not provided/found.")
 
     def compute(self, ctx: FeatureContext) -> pd.DataFrame:
