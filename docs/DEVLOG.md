@@ -275,3 +275,89 @@ successfully on shared project storage:
 
 The shared-storage environment is a development-validation resource,
 not a prerequisite or hard-coded path for public SeqFeat users.
+
+### Additional release validation — 2026-12-31
+
+#### Distribution packaging
+
+A build directly from the working tree exposed a packaging issue:
+setuptools included two untracked Python backup modules despite their
+exclusion by .gitignore:
+
+- seqfeat/pipeline.bak.py
+- seqfeat/fimo_streaming.bak.py
+
+Both obsolete backup files were removed with user approval.
+The build directory and seqfeat.egg-info were removed before rebuilding.
+
+Final distribution audit: PASS.
+
+- Wheel: 133 KB, 38 entries.
+- Source distribution: 153 KB, 68 entries.
+- Unexpected entries detected by archive screening: 0.
+- Fresh Conda wheel installation: PASS.
+- pip check: PASS.
+- Package import and CLI executable resolved to the isolated environment.
+
+Future release builds should originate from a clean Git checkout
+rather than a development working tree containing ignored files.
+
+#### DeepBind fresh-environment validation
+
+- Installed release wheel: seqfeat 0.1.0b1.
+- Executor: serial.
+- Existing DeepBind assets reused.
+- Strict execution: PASS.
+- Sequence rows: 2.
+- Feature columns: 515.
+- Total feature values: 1,030.
+- Missing, nonnumeric or infinite values: 0.
+- Output integrity audit: PASS.
+
+#### Local Sei fresh-environment validation
+
+Validated optional CPU inference environment:
+
+- Python: 3.11.17.
+- NumPy: 1.26.4.
+- pandas: 2.2.1.
+- SciPy: 1.17.1.
+- h5py: 3.16.0.
+- PyTorch: 2.3.1+cpu.
+- CUDA runtime: None.
+- pip check: PASS.
+
+Inference configuration:
+
+- Backend: sei_local.
+- Model: Sei.
+- Device: CPU.
+- Input mode: exact.
+- Input length: 4,096 bp.
+- Batch size: 1.
+- DataLoader workers: 0.
+- Existing model assets from Zenodo record 4906997.
+- Executor: serial.
+- Strict execution: PASS.
+
+Output validation:
+
+- Sequence rows: 2.
+- Feature columns: 21,907.
+- Total prediction values: 43,814.
+- Duplicate IDs: 0.
+- Duplicate columns: 0.
+- Missing, nonnumeric or infinite values: 0.
+- Minimum prediction: 4.849149e-09.
+- Maximum prediction: 0.693064.
+- Output integrity audit: PASS.
+
+#### Validation limitations
+
+These tests establish installed-package execution and output integrity.
+They do not independently establish prediction accuracy, GPU portability,
+fresh asset provisioning, or compatibility with every supported platform.
+
+The MIT license classifier deprecation warning remains pending
+licensing finalization. Remote GitHub Actions execution also remains
+unverified.
